@@ -9,6 +9,32 @@ from .manage.TimeWord import TimeWord
 from .manage.Punctuation import Punctuation
 from .manage.SoExtention import *
 from .base.compatibility import decodeGenerator, cInputGenerator, encodeGenerator
+
+# 新功能模块
+try:
+    from .multi_granularity.MultiGranularityAnalyzer import MultiGranularityAnalyzer
+except ImportError:
+    pass
+
+try:
+    from .adversarial.AdversarialAdapter import AdversarialAdapter
+except ImportError:
+    pass
+
+try:
+    from .streaming.StreamingAnalyzer import StreamingAnalyzer
+except ImportError:
+    pass
+
+try:
+    from .diagnosis.ErrorDiagnosisSystem import ErrorDiagnosisSystem
+except ImportError:
+    pass
+
+try:
+    from .style.StyleAdaptiveAnalyzer import StyleAdaptiveAnalyzer
+except ImportError:
+    pass
 from functools import reduce, partial
 import itertools
 import time
