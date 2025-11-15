@@ -9,6 +9,21 @@ from .manage.TimeWord import TimeWord
 from .manage.Punctuation import Punctuation
 from .manage.SoExtention import *
 from .base.compatibility import decodeGenerator, cInputGenerator, encodeGenerator
+
+# 多模态处理
+from .multimodal import MultimodalProcessor
+
+# 用户反馈自适应
+from .feedback import FeedbackProcessor, AdaptiveModel
+
+# 跨语言处理
+from .crosslang import CrossLanguageTokenizer
+
+# 流式处理
+from .stream import StreamTokenizer, SentimentLinkAnalyzer, HotspotDetector
+
+# 隐私保护
+from .privacy import PrivacyPreservingTokenizer, FederatedLearningManager, PermissionController
 from functools import reduce, partial
 import itertools
 import time
@@ -64,6 +79,33 @@ class thulac:
             self.__tagging_decoder.threshold = 10000
             self.__tagging_decoder.separator = self.__separator
             self.__tagging_decoder.setLabelTrans()
+
+        # 初始化扩展功能
+        self.__init_extensions()
+    
+    def __init_extensions(self):
+        """
+        初始化扩展功能模块
+        """
+        # 多模态处理
+        self.multimodal_processor = MultimodalProcessor()
+        
+        # 用户反馈自适应
+        self.feedback_processor = FeedbackProcessor()
+        self.adaptive_model = AdaptiveModel(self)
+        
+        # 跨语言处理
+        self.crosslang_tokenizer = CrossLanguageTokenizer(self)
+        
+        # 流式处理
+        self.stream_tokenizer = StreamTokenizer(self)
+        self.sentiment_analyzer = SentimentLinkAnalyzer()
+        self.hotspot_detector = HotspotDetector()
+        
+        # 隐私保护
+        self.privacy_tokenizer = PrivacyPreservingTokenizer(self)
+        self.federated_manager = FederatedLearningManager(self, "local_node")
+        self.permission_controller = PermissionController()
 
     def __setPrefix(self):
         '''获取程序运行的路径，以此来确定models的绝对路径以及其他资源文件的路径'''
