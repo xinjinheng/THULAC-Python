@@ -1,0 +1,43 @@
+{
+  "error_patterns": [
+    {
+      "id": "pattern_001",
+      "error": ["高", "科技"],
+      "correct": ["高科技"],
+      "trigger_conditions": [
+        {
+          "type": "adjacent_words",
+          "words": ["高", "科技"]
+        }
+      ],
+      "correction_rule": "merge_adjacent",
+      "confidence": 0.9
+    },
+    {
+      "id": "pattern_002",
+      "error": ["计算", "机"],
+      "correct": ["计算机"],
+      "trigger_conditions": [
+        {
+          "type": "adjacent_words",
+          "words": ["计算", "机"]
+        }
+      ],
+      "correction_rule": "merge_adjacent",
+      "confidence": 0.9
+    },
+    {
+      "id": "pattern_003",
+      "error": ["大", "学"],
+      "correct": ["大学"],
+      "trigger_conditions": [
+        {
+          "type": "adjacent_words",
+          "words": ["大", "学"]
+        }
+      ],
+      "correction_rule": "merge_adjacent",
+      "confidence": 0.9
+    }
+  ]
+}
