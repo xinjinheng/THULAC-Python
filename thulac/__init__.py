@@ -9,6 +9,7 @@ from .manage.TimeWord import TimeWord
 from .manage.Punctuation import Punctuation
 from .manage.SoExtention import *
 from .base.compatibility import decodeGenerator, cInputGenerator, encodeGenerator
+from .correction.correction import CorrectionModule
 from functools import reduce, partial
 import itertools
 import time
@@ -22,7 +23,7 @@ encode = encodeGenerator()
 '''程序入口，提供所有面向用户的接口'''
 class thulac:
     def __init__(self, user_dict = None, model_path = None, T2S = False, \
-                 seg_only = False, filt = False, max_length = 50000, deli='_', rm_space=False):
+                 seg_only = False, filt = False, max_length = 50000, deli='_', rm_space=False, correction_config_path=None):
         '''初始化函数，传入用户设置的参数，并且根据参数初始化不同
         模型（调入不同的.dat文件，该文件存储了一个双数组trie树）'''
         self.__user_specified_dict_name = user_dict
@@ -47,6 +48,11 @@ class thulac:
         self.__punctuation = Punctuation(self.__prefix+"singlepun.dat")
         self.__myfilter = None
         self.__so = None
+        # Initialize correction module
+        if correction_config_path:
+            self.correction_module = CorrectionModule(correction_config_path)
+        else:
+            self.correction_module = CorrectionModule()
 
         if(self.__user_specified_dict_name):
             self.__userDict = Postprocesser(self.__user_specified_dict_name, "uw", True)
@@ -76,7 +82,7 @@ class thulac:
             __prefix = os.path.dirname(os.path.realpath(__file__))+"/models/"
         return __prefix
 
-    def __cutWithOutMethod(self, oiraw, cut_method, text = True):
+    def __cutWithOutMethod(self, oiraw, cut_method, text = True, correction=None):
         '''分词，先将原始句子split为一个数组，之后遍历每一行，调用对单行分词的函数（有两种）。
         text=True会返回分词好的字符串，为False则会返回一个二位数组方便用户做后续处理。
         函数中有一些细节处理主要是用于规范输出格式'''
@@ -85,29 +91,54 @@ class thulac:
         array = []
         if(text):
             for line in oiraw:
-                if(self.__seg_only):
-                    temp_txt = reduce(lambda x, y: x + ' ' + y if y != " " else x, cut_method(line), '') + '\n'
-                else:
-                    temp_txt = reduce(lambda x, y: x + ' ' + "".join(y), cut_method(line), '') + '\n'
-                txt += temp_txt[1:]
+                if(line):
+                    result = list(cut_method(line))
+                    # Apply correction if enabled
+                    apply_correction = False
+                    if correction is not None:
+                        apply_correction = correction
+                    elif hasattr(self, 'correction_module'):
+                        apply_correction = self.correction_module.correction_enabled
+                    
+                    if apply_correction and hasattr(self, 'correction_module'):
+                        # Apply correction
+                        corrected_result, corrections = self.correction_module.correct_tokenized_text(result)
+                        result = corrected_result
+                    if(self.__seg_only):
+                        temp_txt = reduce(lambda x, y: x + ' ' + y if y != " " else x, result, '') + '\n'
+                    else:
+                        temp_txt = reduce(lambda x, y: x + ' ' + "".join(y), result, '') + '\n'
+                    txt += temp_txt[1:]
             return txt[:-1]
         else:
             for line in oiraw:
                 if(line):
+                    result = list(cut_method(line))
+                    # Apply correction if enabled
+                    apply_correction = False
+                    if correction is not None:
+                        apply_correction = correction
+                    elif hasattr(self, 'correction_module'):
+                        apply_correction = self.correction_module.correction_enabled
+                    
+                    if apply_correction and hasattr(self, 'correction_module'):
+                        # Apply correction
+                        corrected_result, corrections = self.correction_module.correct_tokenized_text(result)
+                        result = corrected_result
                     if(self.__seg_only):
-                        array += (reduce(lambda x, y: x + [[y, '']], cut_method(line), []))
+                        array += (reduce(lambda x, y: x + [[y, '']], result, []))
                     else:
-                        array += (reduce(lambda x, y: x + [[y[0], y[2]]], cut_method(line), []))
-                array += [['\n', '']]
+                        array += (reduce(lambda x, y: x + [[y[0], y[2]]], result, []))
+                array += ['\n', '']
             return array[:-1]
 
 
 
-    def cut(self, oiraw, text = False):
-        return self.__cutWithOutMethod(oiraw, self.__cutline, text = text)
+    def cut(self, oiraw, text = False, correction=False):
+        return self.__cutWithOutMethod(oiraw, self.__cutline, text = text, correction=correction)
 
-    def fast_cut(self, oiraw, text = False):
-        return self.__cutWithOutMethod(oiraw, self.__fast_cutline, text = text)
+    def fast_cut(self, oiraw, text = False, correction=False):
+        return self.__cutWithOutMethod(oiraw, self.__fast_cutline, text = text, correction=correction)
 
     def __cutline(self, oiraw):
         '''对单行进行分词，这段函数包含前处理preprogress.py以及一系列后处理，将分词结果返回为一个map'''
@@ -157,8 +188,27 @@ class thulac:
         else:
             return map(lambda x: (encode(x[0]), encode(x[1]), encode(x[2])), ans)
         
-    def foo(self, x):
-        return x
+    def enable_correction(self, strength='medium'):
+        """开启纠错功能"""
+        if hasattr(self, 'correction_module'):
+            self.correction_module.enable_correction(strength)
+    
+    def disable_correction(self):
+        """关闭纠错功能"""
+        if hasattr(self, 'correction_module'):
+            self.correction_module.disable_correction()
+    
+    def add_correction_rule(self, rule):
+        """添加自定义纠错规则"""
+        if hasattr(self, 'correction_module'):
+            return self.correction_module.add_correction_rule(rule)
+        return False
+    
+    def get_correction_log(self):
+        """获取纠错日志"""
+        if hasattr(self, 'correction_module'):
+            return self.correction_module.get_correction_log()
+        return []
     def __SoInit(self):
         '''fast_cut函数需要使用thulac.so，在这里导入.so文件'''
         if(not self.__user_specified_dict_name):

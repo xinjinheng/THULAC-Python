@@ -1,0 +1,13 @@
+{
+  "error_patterns_path": "thulac/correction/error_patterns.json",
+  "default_correction_strength": "medium",
+  "feature_extraction": {
+    "include_pos_tags": true,
+    "include_word_length": true,
+    "include_semantic_association": false
+  },
+  "confidence_threshold": 0.7,
+  "log_level": "INFO",
+  "cache_size": 10000,
+  "batch_size": 1000
+}
