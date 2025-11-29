@@ -5,8 +5,12 @@ from ..base.Node import Node
 from ..base.Dat import Dat
 from ..base.WordWithTag import WordWithTag
 from ..base.AlphaBeta import AlphaBeta
+from ..manage.logger import logger
+from ..manage.monitor import monitor
 import time
 import array
+import os
+import traceback
 
 class CBTaggingDecoder:
     def __init__(self):
@@ -33,64 +37,83 @@ class CBTaggingDecoder:
         # self.betas = None
 
     def init(self, modelFile, datFile, labelFile):
-        self.model = CBModel(modelFile)
-        self.values = {}
-        self.result = {}
-        for i in range(self.maxLength):
-            pre = (i - 1)
-            self.nodes[i].predecessors = pre
+        try:
+            # 验证文件是否存在
+            if not os.path.exists(modelFile):
+                error_msg = f"模型文件 {modelFile} 不存在"
+                logger.error(error_msg)
+                raise FileNotFoundError(error_msg)
+            if not os.path.exists(datFile):
+                error_msg = f"DAT文件 {datFile} 不存在"
+                logger.error(error_msg)
+                raise FileNotFoundError(error_msg)
+            if not os.path.exists(labelFile):
+                error_msg = f"标签文件 {labelFile} 不存在"
+                logger.error(error_msg)
+                raise FileNotFoundError(error_msg)
+            
+            self.model = CBModel(modelFile)
+            self.values = {}
+            self.result = {}
+            for i in range(self.maxLength):
+                pre = (i - 1)
+                self.nodes[i].predecessors = pre
 
-            pre = (i + 1)
-            self.nodes[i].successors = pre
-        
-        self.dat = Dat(datFile)
-        self.nGramFeature = CBNGramFeature(self.dat, self.model)
-        
-        self.labelInfo = ["" for i in range(10000)]
-        self.pocTags = []
-        for i in range(16):
-            self.pocTags.append([])
-        labelin = open(labelFile, "r")
-        line = ""
-        ind = 0
-        line = labelin.readline()
-        while(len(line) > 0):
-            self.labelInfo[ind] = line
-            segInd = int(line[0]) - int('0')
-            for j in range(16):
-                if(((1 << segInd) & j) != 0):
-                    self.pocTags[j].append(ind)
-            ind = ind + 1
+                pre = (i + 1)
+                self.nodes[i].successors = pre
+            
+            self.dat = Dat(datFile)
+            self.nGramFeature = CBNGramFeature(self.dat, self.model)
+            
+            self.labelInfo = ["" for i in range(10000)]
+            self.pocTags = []
+            for i in range(16):
+                self.pocTags.append([])
+            labelin = open(labelFile, "r", encoding='utf-8')
+            line = ""
+            ind = 0
             line = labelin.readline()
-        labelin.close()
+            while(len(line) > 0):
+                self.labelInfo[ind] = line
+                segInd = int(line[0]) - int('0')
+                for j in range(16):
+                    if(((1 << segInd) & j) != 0):
+                        self.pocTags[j].append(ind)
+                ind = ind + 1
+                line = labelin.readline()
+            labelin.close()
 
-        self.pocsToTags = [[] for i in range(16)]
-        for j in range(1, 16, 1):
-            self.pocsToTags[j] = [0 for i in range(len(self.pocTags[j]) + 1)]
-            for k in range(len(self.pocTags[j])):
-                self.pocsToTags[j][k] = self.pocTags[j][k]
-            self.pocsToTags[j][len(self.pocTags[j])] = -1
+            self.pocsToTags = [[] for i in range(16)]
+            for j in range(1, 16, 1):
+                self.pocsToTags[j] = [0 for i in range(len(self.pocTags[j]) + 1)]
+                for k in range(len(self.pocTags[j])):
+                    self.pocsToTags[j][k] = self.pocTags[j][k]
+                self.pocsToTags[j][len(self.pocTags[j])] = -1
 
-        self.labelLookingFor = [[] for i in range(self.model.l_size)]
-        for i in range(self.model.l_size):
-            self.labelLookingFor[i] = None
-        for i in range(self.model.l_size):
-            if(self.labelInfo[i][0] == '0' or self.labelInfo[i][0] == '3'):
-                continue
-            for j in range(i + 1):
-                if((self.labelInfo[i][1:] == self.labelInfo[j][1:]) and (self.labelInfo[j][0] == '0')):
-                    if(self.labelLookingFor[j] is None):
-                        self.labelLookingFor[j] = [0, 0]
-                        self.labelLookingFor[j][0] = -1
-                        self.labelLookingFor[j][1] = -1
-                        self.tagSize = self.tagSize + 1
-                    self.labelLookingFor[j][int(self.labelInfo[i][0])-1] = i
-                    break
+            self.labelLookingFor = [[] for i in range(self.model.l_size)]
+            for i in range(self.model.l_size):
+                self.labelLookingFor[i] = None
+            for i in range(self.model.l_size):
+                if(self.labelInfo[i][0] == '0' or self.labelInfo[i][0] == '3'):
+                    continue
+                for j in range(i + 1):
+                    if((self.labelInfo[i][1:] == self.labelInfo[j][1:]) and (self.labelInfo[j][0] == '0')):
+                        if(self.labelLookingFor[j] is None):
+                            self.labelLookingFor[j] = [0, 0]
+                            self.labelLookingFor[j][0] = -1
+                            self.labelLookingFor[j][1] = -1
+                            self.tagSize = self.tagSize + 1
+                        self.labelLookingFor[j][int(self.labelInfo[i][0])-1] = i
+                        break
 
-        for i in range(self.maxLength):
-            self.allowedLabelLists[i] = None
-        self.isGoodChoice = [0 for i in range(self.maxLength * self.model.l_size)]
-        print("Model loaded succeed")
+            for i in range(self.maxLength):
+                self.allowedLabelLists[i] = None
+            self.isGoodChoice = [0 for i in range(self.maxLength * self.model.l_size)]
+            logger.info("模型加载成功")
+        except Exception as e:
+            logger.error(f"模型加载失败: {str(e)}")
+            logger.error(traceback.format_exc())
+            raise
 
     def dp(self):
         if(self.allowedLabelLists[0] is None):
@@ -157,32 +180,51 @@ class CBTaggingDecoder:
         self.values = tuple(self.values)
 
     def segmentTag(self, raw, graph):
-        if(len(raw) == 0):
-            return 0, []
-        for i in range(len(raw)):
-            pocs = graph[i]
-            if(pocs != 0):
-                self.allowedLabelLists[i] = self.pocsToTags[pocs]
-            else:
-                self.allowedLabelLists[i] = self.pocsToTags[15]
-        self.sequence = raw
-        self.len = len(raw)
-        start = time.clock()
-        self.putValues()
-        self.dp()
+        try:
+            if(len(raw) == 0):
+                logger.debug("输入文本为空，跳过分词")
+                return 0, []
+            
+            # 检查文本长度是否超过最大值
+            if len(raw) > self.maxLength:
+                error_msg = f"输入文本长度 {len(raw)} 超过最大值 {self.maxLength}"
+                logger.error(error_msg)
+                raise ValueError(error_msg)
+            
+            for i in range(len(raw)):
+                pocs = graph[i]
+                if(pocs != 0):
+                    self.allowedLabelLists[i] = self.pocsToTags[pocs]
+                else:
+                    self.allowedLabelLists[i] = self.pocsToTags[15]
+            
+            self.sequence = raw
+            self.len = len(raw)
+            start = time.time()
+            self.putValues()
+            self.dp()
+            
+            # 记录性能
+            elapsed_time = time.time() - start
+            monitor.record_performance(self.len)
+            
+            offset = 0
+            if(len(self.labelInfo[0]) < 2):
+                return 1, []
+            ts = []
 
-        offset = 0
-        if(len(self.labelInfo[0]) < 2):
-            return 1, []
-        ts = []
-
-        for i in range(self.len):
-            if(i not in self.result):
-                self.result[i] = 0
-            if((i == self.len-1) or (self.labelInfo[self.result[i]][0] == '2') or (self.labelInfo[self.result[i]][0] == '3')):
-                ts.append((self.sequence[offset:i+1], self.separator, self.labelInfo[self.result[i]][1:-1]))
-                offset = i + 1
-        return 1, ts
+            for i in range(self.len):
+                if(i not in self.result):
+                    self.result[i] = 0
+                if((i == self.len-1) or (self.labelInfo[self.result[i]][0] == '2') or (self.labelInfo[self.result[i]][0] == '3')):
+                    ts.append((self.sequence[offset:i+1], self.separator, self.labelInfo[self.result[i]][1:-1]))
+                    offset = i + 1
+            
+            return 1, ts
+        except Exception as e:
+            logger.error(f"分词过程中发生错误: {str(e)}")
+            logger.error(traceback.format_exc())
+            raise
 
     def get_seg_result(self):
         segged = []
